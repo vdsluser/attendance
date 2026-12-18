@@ -1,4 +1,6 @@
 <?php
+if (PHP_SAPI !== 'cli') exit;
+chdir(__DIR__);
 
 /*
  * 클론탭 전용 페이지입니다.

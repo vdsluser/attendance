@@ -697,102 +697,37 @@ class attendanceController extends attendance
 	}
 
 	/**
-	 * Auto attend always.
-	 * @param $oModule
+	 * Preserve login-only attendance. Fail closed if the daily check fails.
+	 * @param object $obj
 	 * @return BaseObject|Object|void
 	 */
-	function triggerAutoAttendToEvery($oModule)
+	function triggerAutoAttend($obj)
 	{
-		$today = date('Ymd');
-		if($_SESSION['is_attended'] === $today)
+		if (empty($obj->member_srl) || (int)$obj->member_srl <= 0) return;
+		$today = zDate(date('YmdHis'), "Ymd");
+		$arg = new stdClass;
+		$arg->day = $today;
+		$arg->member_srl = $obj->member_srl;
+		$output = executeQuery('attendance.getIsChecked', $arg);
+		if (!$output->toBool() || !isset($output->data->count)) return;
+		if ($output->data->count > 0)
 		{
-			return;
+			$_SESSION['is_attended'] = $today;
+			return $this->makeObject();
 		}
 
-		if(!Context::get('is_logged'))
-		{
-			return;
-		}
-		
-		/** @var attendanceModel $oAttendanceModel */
 		$oAttendanceModel = getModel('attendance');
 		$config = $oAttendanceModel->getConfig();
-		if ($config->about_auto_attend != 'yes')
-		{
-			return;
-		}
-
-		if ($oCacheHandler = $oAttendanceModel->getCacheHandler())
-		{
-			if (($dayData = $oCacheHandler->get($oCacheHandler->getGroupKey('attendance', "member:{$logged_info->member_srl}:day:{$today}"), time() - 86400)) !== false)
-			{
-				if($dayData->data->count > 0)
-				{
-					return;
-				}
-			}
-		}
-		
-		$logged_info = Context::get('logged_info');
-		$oModuleModel = getModel('module');
-
-		$module_info = $oModuleModel->getModuleInfoByMid('attendance');
-		$grant = $oModuleModel->getGrant($module_info, $logged_info);
-		if(!$grant->attendance)
-		{
-			return;
-		}
-
-		if(!$dayData->data)
-		{
-			$arg = new stdClass;
-			$arg->day = $today;
-			$arg->member_srl = $logged_info->member_srl;
-			$output = executeQuery('attendance.getIsChecked', $arg);
-			if ($output->data->count > 0)
-			{
-				$_SESSION['is_attended'] = $today;
-				return $this->makeObject();
-			}
-
-			if ($oCacheHandler)
-			{
-				$oCacheHandler->put($oCacheHandler->getGroupKey('attendance', "member:{$logged_info->member_srl}:day:{$today}"), $output, 86400);
-			}
-		}
 
 		$args = new stdClass();
 		$args->greetings = '^auto^';
-		
-		$output = $this->insertAttendance($args, $config, $logged_info->member_srl);
-		if($output->toBool())
+		if ($config->about_auto_attend == 'yes')
 		{
-			$_SESSION['is_attended'] = $today;
-		}
-		else
-		{
-			return;
-		}
-		
-		$arg = new stdClass;
-		$arg->day = $today;
-		$arg->member_srl = $logged_info->member_srl;
-		$output = executeQuery('attendance.getIsChecked', $arg);
-		if ($output->data->count > 0)
-		{
-			if ($oCacheHandler)
-			{
-				$oCacheHandler->put($oCacheHandler->getGroupKey('attendance', "member:{$logged_info->member_srl}:day:{$today}"), $output, 86400);
-			}
-			$_SESSION['is_attended'] = $today;
+			$result = $this->insertAttendance($args, $config, $obj->member_srl);
+			if ($result && $result->toBool()) $_SESSION['is_attended'] = $today;
 		}
 	}
 
-	/**
-	 * @brief If change the member info, do not change the birthday.
-	 * @param $content
-	 * @return Object
-	 */
 	function triggerBeforeDisplay(&$content)
 	{
 		$oAttendanceModel = getModel('attendance');
