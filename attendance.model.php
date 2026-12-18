@@ -597,6 +597,46 @@ class attendanceModel extends attendance
 		return $result;
 	}
 
+	// Limit the batch to the visible page. Never reuse these values for awards.
+	function getBoardStats($rows, $week)
+	{
+		$ids = [];
+		foreach ($rows ?: [] as $row)
+		{
+			$id = (int)$row->member_srl;
+			if ($id > 0) $ids[$id] = $id;
+		}
+		if (!$ids || !class_exists(\Rhymix\Framework\DB::class)) return [];
+
+		$db = \Rhymix\Framework\DB::getInstance();
+		$ids = array_values($ids);
+		$marks = implode(',', array_fill(0, count($ids), '?'));
+		$stats = [];
+		foreach ($ids as $id)
+		{
+			$stats[$id] = (object)['weekly' => 0, 'continuity' => 0, 'days' => 0];
+		}
+		$queries = [
+			'days' => ["SELECT member_srl, COUNT(*) FROM attendance WHERE member_srl IN ($marks) GROUP BY member_srl", $ids],
+			'continuity' => ["SELECT member_srl, continuity FROM attendance_total WHERE member_srl IN ($marks)", $ids],
+			'weekly' => ["SELECT member_srl, weekly FROM attendance_weekly WHERE member_srl IN ($marks) AND regdate BETWEEN ? AND ?", array_merge($ids, [$week->monday, $week->sunday])],
+		];
+		foreach ($queries as $field => [$sql, $params])
+		{
+			$stmt = $db->query($sql, $params);
+			if (!$stmt) return [];
+			$seen = [];
+			foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$id, $value])
+			{
+				// Ambiguous legacy rows use the original per-member lookup.
+				if (isset($seen[$id])) unset($stats[$id]);
+				if (isset($stats[$id])) $stats[$id]->$field = (int)$value;
+				$seen[$id] = true;
+			}
+		}
+		return $stats;
+	}
+
 	/**
 	 * @param $member_srl
 	 * @return false|int|mixed

@@ -29,9 +29,10 @@
 	<!--@else-->
 	<!--//출석한 사람이 있다면 반복문 시작-->
 	<!--//쿼리를 통해 받은 사용자정보를 순서대로 얻어오는 구문-->
+	{@ $board_stats = $oAttendanceModel->getBoardStats($oAttendance->data, $week)}
 	<!--@foreach($oAttendance->data as $data)-->
 		{@ $is_perfect = $oAttendanceModel->isPerfect($data->member_srl, $selected_date)}
-		{@ $weekly = $oAttendanceModel->getWeeklyData($data->member_srl, $week)}
+		{@ $weekly = $board_stats[$data->member_srl] ?? $oAttendanceModel->getWeeklyData($data->member_srl, $week)}
 		{@ $member = $oMemberModel->getMemberInfoByMemberSrl($data->member_srl)}
 
 			<!--@if(preg_match("/^#([0-9]+)$/",$data->greetings, $document_srl))-->
@@ -94,7 +95,7 @@
 				<!--@else-->
 				{@ 
 					$oAttendanceModel = &getModel('attendance');
-					$total_info = $oAttendanceModel->getTotalData($member->member_srl);
+					$total_info = $board_stats[$data->member_srl] ?? $oAttendanceModel->getTotalData($data->member_srl);
 					$perfect_de = $selected_date - date("Ymd");
 					$perfect_dec = $total_info->continuity + $perfect_de;
 				}
@@ -108,7 +109,7 @@
 				<!--@end-->
 				</td>
 				<td style="text-align:right">
-				{number_format($oAttendanceModel->getTotalAttendance($member->member_srl))}  일
+				{number_format($board_stats[$data->member_srl]->days ?? $oAttendanceModel->getTotalAttendance($data->member_srl))}  일
 				</td>
 				<!--@if($module_info->display_ip_address != 'N')-->
 				<td class="ip" style="text-align:left;">
