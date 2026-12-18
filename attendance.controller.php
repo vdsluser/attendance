@@ -82,7 +82,7 @@ class attendanceController extends attendance
 		
 		$today = date('Ymd');
 
-		if ($_SESSION['is_attended'] === $today)
+		if (($_SESSION['is_attended'] ?? null) === $today)
 		{
 			return $this->makeObject(-1, 'attend_already_checked');
 		}
@@ -130,23 +130,17 @@ class attendanceController extends attendance
 			return $this->makeObject(-1, 'attend_greetings_error');
 		}
 
-		$oDB = DB::getInstance();
-		$oDB->begin();
-		
 		$output = $this->insertAttendance($g_obj, $config);
 		if(!$output->toBool())
 		{
 			unset($_SESSION['is_attended']);
 
-			$oDB->rollback();
 			return $output;
 		}
 
-		$oDB->commit();
 		
 		if ($output->toBool())
 		{
-			$_SESSION['is_attended'] = $today;
 			$this->setMessage('att_success');
 		}
 
@@ -181,23 +175,27 @@ class attendanceController extends attendance
 			$member_info = Context::get('logged_info');
 		}
 
-		if (isset($r_args->regdate))
-		{
-			$todayDateTime = $r_args->regdate;
-			$today = zDate($todayDateTime, "Ymd");
-			$year = $r_args->year;
-			$year_month = $r_args->year_month;
-			$yesterday = null;
-		}
-		else
-		{
-			$todayDateTime = date('YmdHis');
-			$today = zDate($todayDateTime,"Ymd");
-			$year = zDate($todayDateTime, "Y");
-			$year_month = zDate($todayDateTime, "Ym");
-			$yesterday = date("Ymd", strtotime("-1 day"));
-		}
+		$id = (int)($member_info->member_srl ?? 0);
+		if (!$id || ($member_srl && (int)$member_srl !== $id)) return $this->makeObject(-1, 'msg_not_logged');
+		require_once __DIR__ . '/AttendanceWriteGuard.php';
+		$stamp = $r_args->regdate ?? date('YmdHis');
+		$regdate = zDate($stamp, 'YmdHis');
+		$today = substr($regdate, 0, 8);
+		$result = AttendanceWriteGuard::run(\Rhymix\Framework\DB::getInstance(), $id, $today,
+			function ($position) use ($member_info, $g_obj, $config, $r_args, $regdate) {
+				return $this->writeAttendance($member_info, $g_obj, $config, $r_args, $regdate, $position);
+			});
+		if (!$r_args && $result->toBool()) $_SESSION['is_attended'] = $today;
+		return $result;
+	}
 
+	private function writeAttendance($member_info, $g_obj, $config, $r_args, $regdate, $position)
+	{
+		$oAttendanceModel = getModel('attendance');
+		$today = substr($regdate, 0, 8);
+		$year = substr($today, 0, 4);
+		$year_month = substr($today, 0, 6);
+		$yesterday = $r_args ? null : date('Ymd', strtotime($today . ' -1 day'));
 		$oPointController = getController('point');
 		$obj = new stdClass();
 		$obj->continuity_day = $config->continuity_day;
@@ -208,7 +206,7 @@ class attendanceController extends attendance
 
 		ModuleHandler::triggerCall('attendance.insertAttendance', 'before', $obj);
 		
-		$position = $oAttendanceModel->getPositionData($today);
+		if ($obj->greetings === '^admin_checked^') $position = 3;
 
 		if ($position == 0)
 		{
@@ -459,9 +457,10 @@ class attendanceController extends attendance
 
 		$obj->ipaddress = $_SERVER['REMOTE_ADDR'];
 		$obj->attendance_srl = getNextSequence();
-		$obj->regdate = zDate($todayDateTime,"YmdHis");
+		$obj->regdate = $regdate;
 
 		$output = executeQuery("attendance.insertAttendance", $obj);
+		if (!$output->toBool()) return $output;
 
 		$trigger_obj = new stdClass();
 		$trigger_obj->regdate = $obj->regdate;
@@ -723,8 +722,7 @@ class attendanceController extends attendance
 		$args->greetings = '^auto^';
 		if ($config->about_auto_attend == 'yes')
 		{
-			$result = $this->insertAttendance($args, $config, $obj->member_srl);
-			if ($result && $result->toBool()) $_SESSION['is_attended'] = $today;
+			$this->insertAttendance($args, $config, $obj->member_srl);
 		}
 	}
 
