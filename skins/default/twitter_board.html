@@ -28,6 +28,7 @@
 		});
 	</script>
 
+	{@ $board_stats = $oAttendanceModel->getBoardStats($oAttendance->data, $week)}
 	<ul class="lulu-list left cfix clarity-font">
 
 		<li class="lulu-item cfix" loop="$oAttendance->data=>$data">
@@ -45,7 +46,7 @@
 			<!--@end-->
 			{@
 			$is_perfect=$oAttendanceModel->isPerfect($data->member_srl, $selected_date);
-			$weekly = $oAttendanceModel->getWeeklyData($data->member_srl, $week);
+			$weekly = $board_stats[$data->member_srl] ?? $oAttendanceModel->getWeeklyData($data->member_srl, $week);
 			$member = $oMemberModel->getMemberInfoByMemberSrl($data->member_srl);
 			}
 			<div class="lulu-block cfix">
@@ -99,7 +100,7 @@
 							<!--@else-->
 							{@
 							$oAttendanceModel = &getModel('attendance');
-							$total_info = $oAttendanceModel->getTotalData($member->member_srl);
+							$total_info = $board_stats[$data->member_srl] ?? $oAttendanceModel->getTotalData($data->member_srl);
 							$perfect_de = $selected_date - date("Ymd");
 							$perfect_dec = $total_info->continuity + $perfect_de;
 							}
@@ -116,7 +117,7 @@
 						</li>
 						<li class="lulu-info-item bullet right">•</li>
 						<li class="lulu-info-item cla-comments right">
-							총 출석일이 {number_format($oAttendanceModel->getTotalAttendance($member->member_srl))}일째 입니다.
+							총 출석일이 {number_format($board_stats[$data->member_srl]->days ?? $oAttendanceModel->getTotalAttendance($data->member_srl))}일째 입니다.
 						</li>
 						<li class="lulu-info-item bullet right">•</li>
 						<li class="lulu-info-item cla-comments right">
