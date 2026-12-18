@@ -730,11 +730,15 @@ class attendanceController extends attendance
 
 	function triggerBeforeDisplay(&$content)
 	{
+		if (Context::get('act') !== 'dispMemberModifyInfo')
+		{
+			return $this->makeObject();
+		}
+
 		$oAttendanceModel = getModel('attendance');
 		$config = $oAttendanceModel->getConfig();
-		$act = Context::get('act');
 
-		if ($act == 'dispMemberModifyInfo' && $config->about_birth_day == 'yes' && $config->about_birth_day_y == 'yes')
+		if ($config->about_birth_day == 'yes' && $config->about_birth_day_y == 'yes')
 		{
 			$content = str_replace('<input type="text" placeholder="YYYY-MM-DD" name="birthday_ui"', Context::getLang('출석부모듈에 의해 생일 변경이 금지되었습니다.') . '<br><input type="text" name="birthday" placeholder="YYYY-MM-DD" disabled="disabled"', $content);
 			$content = str_replace('<input type="button" value="삭제"', '<input type="button" value="삭제" disabled="disabled"', $content);

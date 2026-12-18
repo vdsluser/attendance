@@ -440,6 +440,11 @@ class attendanceModel extends attendance
 		$current_year = substr($today, 0, 4);
 		$current_day = substr($today, 6, 2);
 		$end_of_month = date('t', mktime(0, 0, 0, $current_month, 1, $current_year));
+		// Both display badges require month-end. Leave the award path unchanged.
+		if ($real && $current_day != $end_of_month)
+		{
+			return (object) ['monthly_perfect' => false, 'yearly_perfect' => false];
+		}
 		$end_of_sosi = date('z', mktime(0, 0, 0, $current_month, $current_day, $current_year)) + 1;
 		if (date('t', mktime(0, 0, 0, 02, 1, $current_year)) == 29)
 		{
